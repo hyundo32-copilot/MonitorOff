@@ -5,6 +5,7 @@ import MonitorOffKit
 final class StatusBarController: NSObject {
     static let doubleClickInterval: TimeInterval = 0.28
     static let muteStorageKey = "muteOnDisplaySleep"
+    static let lockStorageKey = "lockOnDisplaySleep"
 
     private let statusItem: NSStatusItem
     private let onSleep: () throws -> Void
@@ -12,6 +13,7 @@ final class StatusBarController: NSObject {
     private let languageService: LanguageService
     private let defaults: UserDefaults
     private let muteController: DisplayMuteController
+    private let lockController: DisplayLockController
     private var discriminator = ClickDiscriminator(interval: doubleClickInterval)
     private var pendingTimer: Timer?
     private var lastSleepAt = Date.distantPast
@@ -22,7 +24,8 @@ final class StatusBarController: NSObject {
         loginService: LoginItemService = LoginItemService(),
         languageService: LanguageService = LanguageService(),
         defaults: UserDefaults = .standard,
-        audioMuter: AudioMuting = AppleScriptAudioMuter()
+        audioMuter: AudioMuting = AppleScriptAudioMuter(),
+        screenLocker: ScreenLocking = LoginFrameworkScreenLocker()
     ) {
         self.statusItem = statusItem
         let service = sleepService
@@ -35,6 +38,13 @@ final class StatusBarController: NSObject {
         self.muteController = DisplayMuteController(
             audio: audioMuter,
             enabled: muteEnabled,
+            logger: { NSLog("%@", $0) }
+        )
+        // 새 옵션이라 기본 꺼짐.
+        let lockEnabled = (defaults.object(forKey: Self.lockStorageKey) as? Bool) ?? false
+        self.lockController = DisplayLockController(
+            locker: screenLocker,
+            enabled: lockEnabled,
             logger: { NSLog("%@", $0) }
         )
         super.init()
@@ -53,7 +63,9 @@ final class StatusBarController: NSObject {
     }
 
     @objc private func screensDidSleep(_ note: Notification) {
+        // 음소거를 먼저 한다. 잠금이 먼저 걸리면 세션이 잠겨 osascript 가 실패할 수 있다.
         muteController.onDisplaySleep()
+        lockController.onDisplaySleep()
     }
 
     @objc private func screensDidWake(_ note: Notification) {
@@ -124,6 +136,10 @@ final class StatusBarController: NSObject {
         muteItem.target = self
         muteItem.state = muteController.enabled ? .on : .off
         menu.addItem(muteItem)
+        let lockItem = NSMenuItem(title: t(.lockOnDisplaySleep), action: #selector(lockMenuAction(_:)), keyEquivalent: "")
+        lockItem.target = self
+        lockItem.state = lockController.enabled ? .on : .off
+        menu.addItem(lockItem)
         let languageItem = NSMenuItem(title: "Language", action: nil, keyEquivalent: "")
         let languageMenu = NSMenu()
         let current = languageService.selection
@@ -165,6 +181,13 @@ final class StatusBarController: NSObject {
         let newValue = !muteController.enabled
         defaults.set(newValue, forKey: Self.muteStorageKey)
         muteController.setEnabled(newValue)  // 끄는 시점에 우리가 건 음소거면 즉시 복원
+        sender.state = newValue ? .on : .off
+    }
+
+    @objc private func lockMenuAction(_ sender: NSMenuItem) {
+        let newValue = !lockController.enabled
+        defaults.set(newValue, forKey: Self.lockStorageKey)
+        lockController.setEnabled(newValue)
         sender.state = newValue ? .on : .off
     }
 

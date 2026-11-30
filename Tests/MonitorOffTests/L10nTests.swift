@@ -23,6 +23,8 @@ final class L10nTests: XCTestCase {
         XCTAssertEqual(L10n.string(.sleepFailedTitle, language: .english), "Failed to Sleep Display")
         XCTAssertEqual(L10n.string(.loginFailedTitle, language: .korean), "자동 실행 설정 실패")
         XCTAssertEqual(L10n.string(.loginFailedTitle, language: .english), "Failed to Set Login Item")
+        XCTAssertEqual(L10n.string(.lockOnDisplaySleep, language: .korean), "화면 꺼지면 잠그기")
+        XCTAssertEqual(L10n.string(.lockOnDisplaySleep, language: .english), "Lock screen when display sleeps")
     }
 
     private func service(languages: [String], stored: String? = nil, suite: String = #function) -> LanguageService {

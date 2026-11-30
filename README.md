@@ -34,8 +34,19 @@ Identical on both platforms:
   - Sleep Display Now (`Cmd+D` / `Ctrl+D`)
   - Open at Login (toggle)
   - Mute sound when display sleeps (toggle, on by default)
+  - Lock screen when display sleeps (toggle, off by default, macOS)
   - Language submenu (System Default / 한국어 / English)
   - Quit (`Cmd+Q` / `Ctrl+Q`)
+
+## Lock while the display is off
+
+With **Lock screen when display sleeps** enabled (off by default, macOS only), the
+user session is locked whenever the display turns off — whether MonitorOff turned
+it off or the idle timer did. Sound is muted first, then the screen is locked, so
+the mute still works after the session is locked. Only the session locks: it is not
+system sleep, so processes, downloads and agent jobs keep running. This uses the
+private `SACLockScreenImmediate` symbol from `login.framework`; if a future macOS
+removes it, locking fails silently and is written to the log.
 
 ## Mute while the display is off
 
@@ -85,6 +96,7 @@ Windows 10+ x64 machine without a .NET install.
 | Open at Login | `SMAppService` | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
 | Display sleep/wake detection | `NSWorkspace.screensDidSleep/WakeNotification` | `RegisterPowerSettingNotification(GUID_MONITOR_POWER_ON)` |
 | Mute output | `osascript` (`set volume output muted`) | Core Audio `IAudioEndpointVolume::SetMute` |
+| Lock session | `SACLockScreenImmediate` (`login.framework`) | — |
 | Settings (language, mute toggle) | `UserDefaults` | `%LOCALAPPDATA%\MonitorOff\settings.json` |
 | No Dock / taskbar icon | `LSUIElement` | no top-level window is ever created |
 

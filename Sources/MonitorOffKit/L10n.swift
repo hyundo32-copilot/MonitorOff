@@ -4,6 +4,7 @@ public enum L10nKey: String, CaseIterable {
     case sleepNow
     case launchAtLogin
     case muteOnDisplaySleep
+    case lockOnDisplaySleep
     case quit
     case sleepFailedTitle
     case loginFailedTitle
@@ -29,6 +30,8 @@ public enum L10n {
         case (.launchAtLogin, .english): return "Open at Login"
         case (.muteOnDisplaySleep, .korean): return "화면 꺼지면 소리 끄기"
         case (.muteOnDisplaySleep, .english): return "Mute sound when display sleeps"
+        case (.lockOnDisplaySleep, .korean): return "화면 꺼지면 잠그기"
+        case (.lockOnDisplaySleep, .english): return "Lock screen when display sleeps"
         case (.quit, .korean): return "종료"
         case (.quit, .english): return "Quit"
         case (.sleepFailedTitle, .korean): return "대기모드 전환 실패"
