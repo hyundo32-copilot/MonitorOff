@@ -10,6 +10,7 @@ public sealed class TrayApplicationContext : ApplicationContext
 {
     public const double DoubleClickInterval = 0.28;
     public const string MuteStorageKey = "muteOnDisplaySleep";
+    public const string LockStorageKey = "lockOnDisplaySleep";
 
     private static readonly (AppLanguage Language, string Label)[] LanguageOptions =
     {
@@ -24,6 +25,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly ISystemAwakeService _awakeService;
     private readonly ISettingsStore _settingsStore;
     private readonly DisplayMuteController _muteController;
+    private readonly DisplayLockController _lockController;
     private readonly DisplayPowerNotifier _powerNotifier;
 
     private readonly NotifyIcon _notifyIcon;
@@ -31,6 +33,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _sleepItem;
     private readonly ToolStripMenuItem _loginItem;
     private readonly ToolStripMenuItem _muteItem;
+    private readonly ToolStripMenuItem _lockItem;
     private readonly ToolStripMenuItem _languageItem;
     private readonly ToolStripMenuItem _quitItem;
     private readonly System.Windows.Forms.Timer _pendingTimer;
@@ -44,7 +47,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         LanguageService? languageService = null,
         ISystemAwakeService? awakeService = null,
         ISettingsStore? settingsStore = null,
-        IAudioMuter? audioMuter = null)
+        IAudioMuter? audioMuter = null,
+        IScreenLocker? screenLocker = null)
     {
         // 같은 파일을 가리키는 저장소가 둘이면 서로의 키를 덮어쓰므로 하나를 공유한다.
         _settingsStore = settingsStore ?? new JsonFileSettingsStore();
@@ -72,6 +76,15 @@ public sealed class TrayApplicationContext : ApplicationContext
         _muteItem = new ToolStripMenuItem { CheckOnClick = false };
         _muteItem.Click += (_, _) => ToggleMute();
 
+        // 새 옵션이라 기본 꺼짐.
+        var lockEnabled = string.Equals(_settingsStore.Get(LockStorageKey), "true", StringComparison.OrdinalIgnoreCase);
+        _lockController = new DisplayLockController(
+            screenLocker ?? new Win32ScreenLocker(),
+            lockEnabled,
+            message => System.Diagnostics.Trace.WriteLine(message));
+        _lockItem = new ToolStripMenuItem { CheckOnClick = false };
+        _lockItem.Click += (_, _) => ToggleLock();
+
         _languageItem = BuildLanguageMenu();
 
         _quitItem = new ToolStripMenuItem
@@ -88,6 +101,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             new ToolStripSeparator(),
             _loginItem,
             _muteItem,
+            _lockItem,
             _languageItem,
             new ToolStripSeparator(),
             _quitItem,
@@ -119,7 +133,9 @@ public sealed class TrayApplicationContext : ApplicationContext
             }
             else
             {
+                // 음소거를 먼저, 잠금을 나중에 한다(macOS와 동일 순서).
                 _muteController.OnDisplaySleep();
+                _lockController.OnDisplaySleep();
             }
         });
     }
@@ -182,6 +198,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         _loginItem.Checked = _loginService.IsEnabled;
         _muteItem.Text = T(L10nKey.MuteOnDisplaySleep);
         _muteItem.Checked = _muteController.Enabled;
+        _lockItem.Text = T(L10nKey.LockOnDisplaySleep);
+        _lockItem.Checked = _lockController.Enabled;
         _languageItem.Text = "Language";
         _quitItem.Text = T(L10nKey.Quit);
 
@@ -263,6 +281,14 @@ public sealed class TrayApplicationContext : ApplicationContext
         _settingsStore.Set(MuteStorageKey, newValue ? "true" : "false");
         _muteController.SetEnabled(newValue); // 끄는 시점에 우리가 건 음소거면 즉시 복원
         _muteItem.Checked = newValue;
+    }
+
+    private void ToggleLock()
+    {
+        var newValue = !_lockController.Enabled;
+        _settingsStore.Set(LockStorageKey, newValue ? "true" : "false");
+        _lockController.SetEnabled(newValue);
+        _lockItem.Checked = newValue;
     }
 
     private void Quit()
