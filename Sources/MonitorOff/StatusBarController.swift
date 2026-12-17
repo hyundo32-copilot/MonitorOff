@@ -6,6 +6,9 @@ final class StatusBarController: NSObject {
     static let doubleClickInterval: TimeInterval = 0.28
     static let muteStorageKey = "muteOnDisplaySleep"
     static let lockStorageKey = "lockOnDisplaySleep"
+    /// 화면이 잠든 직후 무선 마우스 잔여 이벤트 등으로 불필요하게 깨어나는 것을
+    /// 잡기 위한 재수면 윈도우.
+    static let wakeGuardWindow: TimeInterval = 3.0
 
     private let statusItem: NSStatusItem
     private let onSleep: () throws -> Void
@@ -14,6 +17,7 @@ final class StatusBarController: NSObject {
     private let defaults: UserDefaults
     private let muteController: DisplayMuteController
     private let lockController: DisplayLockController
+    private let wakeGuard: DisplayWakeGuard
     private var discriminator = ClickDiscriminator(interval: doubleClickInterval)
     private var pendingTimer: Timer?
     private var lastSleepAt = Date.distantPast
@@ -47,6 +51,13 @@ final class StatusBarController: NSObject {
             enabled: lockEnabled,
             logger: { NSLog("%@", $0) }
         )
+        // 재수면은 performSleep 의 1초 디바운스를 우회하고 직접 service.sleep() 을 부른다.
+        // 유령 깨어남은 잠든 직후 1초 이내에 오므로 디바운스를 타면 오히려 못 잡는다.
+        self.wakeGuard = DisplayWakeGuard(
+            window: Self.wakeGuardWindow,
+            reSleep: { try service.sleep() },
+            logger: { NSLog("%@", $0) }
+        )
         super.init()
         configureButton()
         // MonitorOff가 끈 경우든 절전 타이머가 끈 경우든 화면 꺼짐/켜짐을 같이 받는다.
@@ -70,6 +81,10 @@ final class StatusBarController: NSObject {
 
     @objc private func screensDidWake(_ note: Notification) {
         muteController.onDisplayWake()
+        // 유령 깨어남이면 여기서 바로 다시 끈다.
+        wakeGuard.onDisplayWake()
+        // 참고: 기록은 수면 요청 시점(performSleep)에서만 한다. screensDidSleep 알림은
+        // 수 초 늦게 도착하므로 기록에 쓰면 보호 기간이 밀린다는 게 실측으로 확인됐다.
     }
 
     private func t(_ key: L10nKey) -> String {
@@ -113,6 +128,10 @@ final class StatusBarController: NSObject {
         do {
             try onSleep()
             lastSleepAt = Date()
+            // 보호 기간은 수면 요청 시점을 기준으로 잡는다. NSWorkspace의
+            // screensDidSleep 알림은 수 초 늦게 도착함이 실측으로 확인돼 있어
+            // 기록 출처로 쓰지 않는다.
+            wakeGuard.onDisplaySleep()
         } catch {
             NSLog("MonitorOff sleep failed: \(error)")
             let alert = NSAlert()
